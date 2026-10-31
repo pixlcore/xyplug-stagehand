@@ -271,6 +271,10 @@ If there is enough interest we can add these features!  Let us know!
 
 ## Development
 
+The Docker image uses Node.js 24 on Debian Bookworm.
+
+Stagehand is intentionally pinned to v3 for now.  The [v4 migration](https://docs.stagehand.dev/v4/migrations/v3) removes local AI caching and changes initialization, logging, and result formats.  It also removes [Playwright page interop](https://docs.stagehand.dev/v4/migrations/playwright), which this plugin uses to combine AI steps with deterministic actions, network capture, and video recording.  Moving to v4 will need a separate migration that accounts for these features and custom AI endpoints.
+
 Here is how you can download the very latest dev build and install it manually:
 
 ```

@@ -5,7 +5,7 @@
 import { Stagehand } from "@browserbasehq/stagehand";
 import { chromium } from "playwright-core";
 import { z } from "zod";
-import { globSync, unlinkSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { unlinkSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { execSync } from 'node:child_process';
 import { basename } from 'node:path';
 
@@ -43,7 +43,7 @@ const app = {
 		params.domTimeout = parseInt( params.domTimeout || 3000 );
 		params.navTimeout = parseInt( params.navTimeout || 30000 );
 		params.stepDelay = parseInt( params.stepDelay || 1000 );
-		params.video = ('' + params.video).toLowerCase() || 'none';
+		params.video = ('' + (params.video || 'none')).toLowerCase();
 		
 		this.logVerbose("Job Parameters: " + JSON.stringify(params));
 		
@@ -60,7 +60,8 @@ const app = {
 			domSettleTimeout: params.domTimeout,
 			
 			localBrowserLaunchOptions: {
-				executablePath: globSync('/ms-playwright/chromium-*/chrome-*/chrome')[0],
+				// Resolve the exact Chromium revision installed by our pinned Playwright CLI.
+				executablePath: chromium.executablePath(),
 				headless: true,
 				viewport: { 
 					width: params.width || 1280,
@@ -125,7 +126,15 @@ const app = {
 			wsEndpoint: stagehand.connectURL(),
 		});
 		
-		var ctx_opts = {};
+		// A new Playwright context does not inherit Stagehand's default context options.
+		// Apply these settings here as well, since this is the context our steps use.
+		var ctx_opts = {
+			viewport: { width: params.width, height: params.height },
+			deviceScaleFactor: params.scale || 1.0,
+			ignoreHTTPSErrors: params.ssl_cert_bypass || false,
+			locale: params.locale || 'en-US',
+			acceptDownloads: true
+		};
 		if (params.video != 'none') {
 			ctx_opts.recordVideo = {
 				dir: 'downloads',
@@ -252,7 +261,7 @@ const app = {
 				this.steps.push({ type: 'evaluate', script: RegExp.$1 });
 			}
 			else if (line.match(/^sleep\:?\s+(for\s+)?(\d+)$/i)) {
-				this.steps.push({ type: 'sleep', duration: parseInt(RegExp.$1) });
+				this.steps.push({ type: 'sleep', duration: parseInt(RegExp.$2) });
 			}
 			else {
 				this.steps.push({ type: 'action', prompt: line });
@@ -410,7 +419,7 @@ const app = {
 		// step: { width, height }
 		if (!step.width || !step.height) throw new Error("setViewPort: width and/or height missing.");
 		
-		await this.page.setViewportSize({ width, height });
+		await this.page.setViewportSize({ width: step.width, height: step.height });
 	},
 	
 	async runStep_click(step) {
