@@ -297,7 +297,7 @@ When invoked by xyOps the script expects JSON input via STDIN.  You can, however
 {
 	"xy": 1,
 	"params": {
-		"ai_model_name": "google/gemini-2.5-flash",
+		"ai_model_name": "openai/gpt-6.2-sol",
 		"ai_base_url": "",
 		"ai_system_prompt": "",
 		"ai_log_inference": true,

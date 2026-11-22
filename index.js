@@ -4,7 +4,6 @@
 
 import { Stagehand } from "@browserbasehq/stagehand";
 import { chromium } from "playwright-core";
-import { z } from "zod";
 import { unlinkSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { execSync } from 'node:child_process';
 import { basename } from 'node:path';
@@ -51,7 +50,7 @@ const app = {
 		let sh_opts = {
 			env: "LOCAL",
 			model: {
-				modelName: params.ai_model_name || 'google/gemini-2.5-flash',
+				modelName: params.ai_model_name || 'openai/gpt-6.2-sol',
 				apiKey: process.env.AI_API_KEY || ''
 			},
 			verbose: params.verbose || 0,
@@ -403,8 +402,22 @@ const app = {
 		// step: { prompt, timeout? }
 		if (!step.prompt) throw new Error("Extract: No prompt specified.");
 		
-		const result = await this.stagehand.extract( step.prompt, z.any(), { page: this.page, timeout: step.timeout || this.params.aiTimeout });
-		if (!result) throw new Error("Extraction failed: " + step.prompt);
+		// Use Stagehand's default { extraction: string } schema. An untyped
+		// value (z.any()) is rejected by OpenAI's structured outputs.
+		const { extraction } = await this.stagehand.extract( step.prompt, {
+			page: this.page,
+			timeout: step.timeout || this.params.aiTimeout
+		});
+		if (!extraction) throw new Error("Extraction failed: " + step.prompt);
+		
+		// Decode JSON objects and arrays, including a single Markdown code block.
+		// Keep the original text if it isn't a complete JSON object or array.
+		let result = extraction;
+		const json = extraction.trim().replace(/^```(?:json)?[ \t]*\r?\n([\s\S]*?)\r?\n```$/i, '$1').trim();
+		if (json.startsWith('{') || json.startsWith('[')) {
+			try { result = JSON.parse(json); }
+			catch { /* Leave the original extraction as text. */ }
+		}
 		
 		if (!this.output.extractions) this.output.extractions = [];
 		

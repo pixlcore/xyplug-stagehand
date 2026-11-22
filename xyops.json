@@ -10,7 +10,7 @@
 				"title": "Stagehand",
 				"enabled": true,
 				"type": "event",
-				"command": "docker run -i --rm --init --ipc=host --name \"xyplug-stagehand-{{id}}\" ghcr.io/pixlcore/xyplug-stagehand:v1.1.1",
+				"command": "docker run -i --rm --init --ipc=host --name \"xyplug-stagehand-{{id}}\" ghcr.io/pixlcore/xyplug-stagehand:v1.1.2",
 				"script": "",
 				"groups": [],
 				"format": "",
@@ -21,7 +21,7 @@
 						"type": "text",
 						"caption": "Enter the AI provider and model name, separated by a slash.",
 						"locked": false,
-						"value": "google/gemini-2.5-flash",
+						"value": "openai/gpt-6.2-sol",
 						"variant": "text",
 						"required": false
 					},
