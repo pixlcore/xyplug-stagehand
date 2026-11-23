@@ -6,7 +6,7 @@ import { Stagehand } from "@browserbasehq/stagehand";
 import { chromium } from "playwright-core";
 import { unlinkSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { execSync } from 'node:child_process';
-import { basename } from 'node:path';
+import { basename, extname } from 'node:path';
 
 globalThis.AI_SDK_LOG_WARNINGS = false;
 
@@ -24,6 +24,7 @@ const app = {
 	page: null,
 	output: {},
 	captures: [],
+	pendingDownloads: new Map(),
 	steps: [],
 	stepIdx: 0,
 	
@@ -144,6 +145,12 @@ const app = {
 			};
 		}
 		let context = this.context = await browser.newContext(ctx_opts);
+		
+		// Listen before creating the main page, and handle downloads from popups too.
+		context.on('page', (page) => {
+			page.on('download', (download) => this.saveDownload(download));
+		});
+		
 		let page = this.page = await context.newPage();
 		
 		page.setDefaultTimeout( params.domTimeout );
@@ -202,7 +209,7 @@ const app = {
 				// auto-increment file number if exists
 				var file_num = 0;
 				var orig_file = file;
-				while (existsSync(file)) {
+				while (existsSync(file) || this.pendingDownloads.has(file)) {
 					file_num++;
 					file = orig_file.replace( /(\.\w+)$/, '-' + file_num + '$1' );
 				}
@@ -652,6 +659,36 @@ const app = {
 		);
 	},
 	
+	saveDownload(download) {
+		// Keep the suggested name inside downloads and visible to the job's output glob.
+		const filename = basename(download.suggestedFilename().replace(/\\/g, '/')).replace(/^\.+/, '') || 'download';
+		const ext = extname(filename);
+		const stem = basename(filename, ext);
+		let file = 'downloads/' + filename;
+		let fileNumber = 0;
+		
+		// Reserve a distinct path even if another download is still writing to it.
+		while (existsSync(file) || this.pendingDownloads.has(file)) {
+			fileNumber++;
+			file = 'downloads/' + stem + '-' + fileNumber + ext;
+		}
+		
+		// Playwright discards its temporary copy at context close. saveAs() waits
+		// for the transfer to complete and saves a separate copy for xyRun.
+		const pending = download.saveAs(file)
+			.then(() => console.log(`🟢 Download saved: ${basename(file)}`))
+			.catch((err) => this.logWarning(`Failed to save download ${basename(file)}: ${err.message}`))
+			.finally(() => this.pendingDownloads.delete(file));
+		this.pendingDownloads.set(file, pending);
+	},
+	
+	async closeBrowser() {
+		// Include transfers that start while we are waiting for earlier ones.
+		while (this.pendingDownloads.size) await Promise.all(this.pendingDownloads.values());
+		if (this.context) await this.context.close();
+		if (this.stagehand) await this.stagehand.close();
+	},
+	
 	async finish() {
 		// finish up
 		let params = this.params;
@@ -663,8 +700,7 @@ const app = {
 		}
 		
 		// close things
-		await this.context.close();
-		await this.stagehand.close();
+		await this.closeBrowser();
 		
 		// if user only wants video on error, delete it now
 		if (video_path && (params.video != 'always')) {
@@ -709,8 +745,7 @@ app.run().catch( async (err) => {
 	// universal error catch
 	console.error( `🛑 Error: ` + err, err );
 	
-	if (app.context) await app.context.close();
-	if (app.stagehand) await app.stagehand.close();
+	await app.closeBrowser();
 	
 	await app.archiveInferenceLog();
 	
